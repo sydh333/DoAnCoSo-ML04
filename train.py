@@ -15,6 +15,7 @@ from sklearn.metrics import (classification_report, confusion_matrix,
                              accuracy_score, precision_score, recall_score,
                              f1_score)
 import joblib
+from scipy.stats import chi2_contingency
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR, MODEL_DIR, FIG_DIR = ROOT/"data", ROOT/"models", ROOT/"figures"
@@ -25,50 +26,75 @@ TARGET = "class"
 RANDOM_STATE = 42
 TEST_SIZE = 0.20
 
-def load_data():
-    """Download official UCI Mushroom data through ucimlrepo."""
+
+def load_data(force_download=False):
+    """Load Mushroom data from local CSV or download from UCI."""
+    csv_path = DATA_DIR / "mushroom.csv"
+
+    # Read local data if available
+    if csv_path.exists() and not force_download:
+        print("Loading dataset from local CSV...")
+        df = pd.read_csv(csv_path, dtype=str).fillna("Unknown")
+        X = df.drop(columns=[TARGET])
+        y = df[TARGET].astype(str).str.strip().str.lower()
+        return X, y
+
+    # Download data from UCI if CSV does not exist
+    print("Downloading Mushroom dataset from UCI...")
     ds = fetch_ucirepo(id=73)
-    X = ds.data.features.copy()
-    y = ds.data.targets.copy()
-    if isinstance(y, pd.DataFrame):
-        y = y.iloc[:, 0]
-    # Preserve the 2,480 '?' stalk-root observations as an explicit category.
-    X = X.astype("object").replace({"?": "Unknown"})
-    X = X.fillna("Unknown").astype(str)
-    y = y.astype(str).str.strip().str.lower()
-    # UCI source labels: e = edible, p = poisonous.
-    y = y.replace({"e": "edible", "p": "poisonous"})
-    df = X.copy()
-    df[TARGET] = y.values
-    df.to_csv(DATA_DIR/"mushroom.csv", index=False)
-    return X, y
 
-
-def make_nb_pipeline(X_train):
-    # Ma hoa cac gia tri danh muc thanh so nguyen khong am.
-    categories = [
-        np.array(["__UNKNOWN__"] + sorted(
-            X_train[c].astype(str).unique().tolist()
-        ))
-        for c in X_train.columns
-    ]
-
-    # Danh rieng mot ma so khong trung voi cac danh muc da biet.
-    unknown_code = max(len(x) for x in categories)
-
-    encoder = OrdinalEncoder(
-        categories=categories,
-        handle_unknown="use_encoded_value",
-        unknown_value=unknown_code,
-        dtype=np.int64
+    X = (
+        ds.data.features.copy()
+        .astype("object")
+        .replace({"?": "Unknown"})
+        .fillna("Unknown")
+        .astype(str)
     )
 
-    return Pipeline([
-        ("encode", encoder),
-        ("model", CategoricalNB(
-            alpha=1.0,
-            min_categories=unknown_code + 1
+    y = ds.data.targets.copy()
+
+    if isinstance(y, pd.DataFrame):
+        y = y.iloc[:, 0]
+
+    y = (
+        y.astype(str)
+        .str.strip()
+        .str.lower()
+        .replace({"e": "edible", "p": "poisonous"})
+    )
+
+    df = X.copy()
+    df[TARGET] = y.values
+    df.to_csv(csv_path, index=False)
+
+    print("Dataset saved to:", csv_path)
+
+    return X, y
+
+def make_nb_pipeline(X_train, alpha=1.0):
+    transformers = []
+    min_cats = []
+
+    for col in X_train.columns:
+        vals = sorted(X_train[col].astype(str).unique().tolist())
+        transformers.append((
+            col,
+            OrdinalEncoder(
+                categories=[vals],
+                handle_unknown="use_encoded_value",
+                unknown_value=len(vals),  # mã riêng cho giá trị chưa thấy của cột này
+                dtype=np.int64,
+            ),
+            [col],
         ))
+        min_cats.append(len(vals) + 1)  # K_i = số giá trị train + 1 ô cho chưa thấy
+
+    return Pipeline([
+        ("encode", ColumnTransformer(transformers, remainder="drop")),
+        ("model", CategoricalNB(
+            alpha=alpha,
+            min_categories=np.array(min_cats, dtype=np.int64),
+        )),
     ])
 
 
@@ -80,6 +106,7 @@ def make_tree_pipeline(X_train):
         ("prep", prep),
         ("model", DecisionTreeClassifier(
             criterion="entropy", max_depth=8, min_samples_leaf=2,
+            min_impurity_decrease=1e-7,
             random_state=RANDOM_STATE, class_weight="balanced"
         ))
     ])
@@ -190,9 +217,152 @@ def cross_validate_models(X_train, y_train):
     summary.to_csv(FIG_DIR / "cross_validation_summary.csv")
 
     return summary
+def save_eda_plots(X, y):
+    plt.figure(figsize=(5, 4))
+    ax = sns.countplot(x=y, order=["edible", "poisonous"])
+    for container in ax.containers:
+        ax.bar_label(container)
+    plt.title("Class distribution (UCI Mushroom)")
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "class_distribution.png", dpi=160)
+    plt.close()
 
+    ct = pd.crosstab(X["odor"], y)[["edible", "poisonous"]]
+    ct.plot(kind="bar", stacked=True, figsize=(7, 4))
+    plt.title("Odor vs Class distribution")
+    plt.ylabel("Count")
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "odor_vs_class.png", dpi=160)
+    plt.close()
+
+
+def study_laplace_smoothing(X_train, y_train, X_test, y_test):
+    alphas = [1e-4, 1e-3, 1e-2, 0.1, 0.5, 1.0, 2.0, 5.0]
+    rows = []
+    for a in alphas:
+        m = make_nb_pipeline(X_train, alpha=a).fit(X_train, y_train)
+        p = m.predict(X_test)
+        fn = int(((y_test == "poisonous") & (p == "edible")).sum())
+        fp = int(((y_test == "edible") & (p == "poisonous")).sum())
+        rows.append({
+            "alpha": a,
+            "accuracy": accuracy_score(y_test, p),
+            "precision_poisonous": precision_score(y_test, p, pos_label="poisonous", zero_division=0),
+            "recall_poisonous": recall_score(y_test, p, pos_label="poisonous", zero_division=0),
+            "f1_poisonous": f1_score(y_test, p, pos_label="poisonous", zero_division=0),
+            "FN": fn,
+            "FP": fp,
+        })
+    df_a = pd.DataFrame(rows)
+    df_a.to_csv(FIG_DIR / "laplace_smoothing_study.csv", index=False)
+
+    plt.figure(figsize=(7, 4))
+    plt.plot(df_a["alpha"], df_a["recall_poisonous"], marker="o", label="Recall (poisonous)")
+    plt.plot(df_a["alpha"], df_a["f1_poisonous"], marker="s", label="F1 (poisonous)")
+    plt.plot(df_a["alpha"], df_a["accuracy"], marker="^", label="Accuracy")
+    plt.xscale("log")
+    plt.xlabel("alpha (log scale)")
+    plt.ylabel("Score")
+    plt.title("Effect of Laplace smoothing on CategoricalNB")
+    plt.legend()
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "laplace_smoothing_study.png", dpi=160)
+    plt.close()
+    print("\n===== LAPLACE SMOOTHING STUDY =====")
+    print(df_a.to_string(index=False))
+    return df_a
+
+
+def cramers_v(s1, s2):
+    table = pd.crosstab(s1, s2)
+    chi2, _, _, _ = chi2_contingency(table)
+    n = table.sum().sum()
+    r, k = table.shape
+    return np.sqrt(chi2 / (n * max(min(r - 1, k - 1), 1)))
+
+
+def save_feature_analysis(X_train, tree):
+    cols = [
+        "odor", "bruises", "gill-size", "gill-color", "ring-type",
+        "spore-print-color", "stalk-surface-above-ring", "stalk-root", "habitat",
+    ]
+    mat = pd.DataFrame(index=cols, columns=cols, dtype=float)
+    for c1 in cols:
+        for c2 in cols:
+            mat.loc[c1, c2] = cramers_v(X_train[c1], X_train[c2])
+    mat.to_csv(FIG_DIR / "cramers_v_matrix.csv")
+    plt.figure(figsize=(8, 6.5))
+    sns.heatmap(mat, annot=True, fmt=".2f", cmap="YlOrRd", vmin=0, vmax=1)
+    plt.title("Cramér's V between key categorical features")
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "cramers_v_heatmap.png", dpi=160)
+    plt.close()
+
+    fnames = tree.named_steps["prep"].get_feature_names_out()
+    imps = pd.Series(tree.named_steps["model"].feature_importances_, index=fnames)
+    top10 = imps.sort_values(ascending=False).head(10)[::-1]
+    top10.plot(kind="barh", figsize=(7.5, 4.5))
+    plt.title("Top 10 Decision Tree feature importances")
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "feature_importance.png", dpi=160)
+    plt.close()
+
+
+def export_error_and_nb_explanation(nb, X_test, y_test, nb_pred):
+    fn_mask = (y_test == "poisonous") & (nb_pred == "edible")
+    fn_df = X_test.loc[fn_mask].copy()
+    fn_df["odor"].value_counts().rename_axis("odor").reset_index(name="fn_count") \
+        .to_csv(FIG_DIR / "nb_fn_by_odor.csv", index=False)
+
+    sample = fn_df.iloc[[0]] if len(fn_df) else X_test.iloc[[0]]
+    enc = nb.named_steps["encode"]
+    clf = nb.named_steps["model"]
+    x_enc = enc.transform(sample)[0]
+    classes = list(clf.classes_)
+    p_idx, e_idx = classes.index("poisonous"), classes.index("edible")
+
+    details = []
+    for i, col in enumerate(sample.columns):
+        code = int(x_enc[i])
+        lp_p = float(clf.feature_log_prob_[i][p_idx, code])
+        lp_e = float(clf.feature_log_prob_[i][e_idx, code])
+        details.append({
+            "feature": col,
+            "value": str(sample.iloc[0, i]),
+            "log_p_poisonous": lp_p,
+            "log_p_edible": lp_e,
+            "log_likelihood_ratio_p_vs_e": lp_p - lp_e,
+        })
+    payload = {
+        "sample_index": int(sample.index[0]),
+        "true_label": str(y_test.loc[sample.index[0]]),
+        "predicted_proba": dict(zip(classes, map(float, nb.predict_proba(sample)[0]))),
+        "class_log_prior": dict(zip(classes, map(float, clf.class_log_prior_))),
+        "feature_contributions": sorted(details, key=lambda d: abs(d["log_likelihood_ratio_p_vs_e"]), reverse=True),
+    }
+    (FIG_DIR / "nb_sample_explanation.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+def run_sanity_checks(X_train, X_test, nb, tree):
+    assert X_train.isna().sum().sum() == 0 and X_test.isna().sum().sum() == 0
+    assert (X_train == "?").sum().sum() == 0 and (X_test == "?").sum().sum() == 0
+    assert len(set(X_train.index) & set(X_test.index)) == 0, "Data leakage detected!"
+
+    unseen = X_test.iloc[[0]].copy()
+    unseen.iloc[0, 0] = "__TOTALLY_NEW_VALUE__"
+    for name, model in [("CategoricalNB", nb), ("DecisionTree", tree)]:
+        proba = model.predict_proba(unseen)[0]
+        assert np.isclose(proba.sum(), 1.0), f"{name} proba does not sum to 1"
+    print("All sanity checks passed.")
 def main():
     X, y = load_data()
+
+    constant_cols = [c for c in X.columns if X[c].nunique() <= 1]
+    print("Constant columns dropped:", constant_cols)
+    X = X.drop(columns=constant_cols)
+
     print("Dataset shape:", X.shape)
     print("Class distribution:\n", y.value_counts())
     print("Unknown values in stalk-root:", int((X["stalk-root"] == "Unknown").sum()) if "stalk-root" in X else "check column name")
@@ -213,8 +383,9 @@ def main():
     joblib.dump(nb, MODEL_DIR/"categorical_nb.pkl")
     joblib.dump(tree, MODEL_DIR/"decision_tree.pkl")
     metadata = {
-        "features": list(X.columns),
-        "categories": {c: sorted(X[c].astype(str).unique().tolist()) for c in X.columns},
+        "features": list(X_train.columns),
+        "categories": {c: sorted(X_train[c].astype(str).unique().tolist()) for c in X_train.columns},
+        "dropped_constant_columns": constant_cols,
         "labels": ["edible", "poisonous"],
         "target": TARGET,
         "test_size": TEST_SIZE,
@@ -222,16 +393,29 @@ def main():
     }
     (MODEL_DIR/"metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    test_samples = X_test.copy()
+    test_samples["true_label"] = y_test.values
+    test_samples["nb_pred"] = nb_pred
+    test_samples["dt_pred"] = dt_pred
+    test_samples["sample_id"] = X_test.index
+    test_samples.to_csv(DATA_DIR / "test_samples.csv", index=False)
+    save_eda_plots(X, y)
+    study_laplace_smoothing(X_train, y_train, X_test, y_test)
+    save_feature_analysis(X_train, tree)
+    export_error_and_nb_explanation(nb, X_test, y_test, nb_pred)
+    run_sanity_checks(X_train, X_test, nb, tree)
     comparison = pd.DataFrame([
         {k: v for k, v in nb_result.items() if k != "classification_report"},
         {k: v for k, v in dt_result.items() if k != "classification_report"}
     ])
     comparison.to_csv(FIG_DIR/"model_metrics.csv", index=False)
-    plt.figure(figsize=(8, 4.5))
     plot_df = comparison.set_index("model")[["accuracy", "precision_poisonous", "recall_poisonous", "f1_poisonous"]]
-    plot_df.plot(kind="bar", ylim=(0, 1), rot=0)
+    ax = plot_df.plot(kind="bar", ylim=(0, 1.08), rot=0, figsize=(8, 4.8))
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.11), ncol=4, frameon=False)
+    for container in ax.containers:
+        ax.bar_label(container, fmt="%.3f", fontsize=8)
     plt.ylabel("Score")
-    plt.title("Model comparison on the held-out test set")
+    plt.title("Model comparison on the held-out test set", pad=38)
     plt.tight_layout()
     plt.savefig(FIG_DIR/"model_comparison.png", dpi=160)
     plt.close()

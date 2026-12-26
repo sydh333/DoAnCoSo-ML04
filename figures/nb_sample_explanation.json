@@ -1,0 +1,161 @@
+{
+  "sample_index": 3444,
+  "true_label": "poisonous",
+  "predicted_proba": {
+    "edible": 0.6308763363403755,
+    "poisonous": 0.3691236636596258
+  },
+  "class_log_prior": {
+    "edible": -0.6579232231435981,
+    "poisonous": -0.7296573069421584
+  },
+  "feature_contributions": [
+    {
+      "feature": "odor",
+      "value": "c",
+      "log_p_poisonous": -3.0095079198783203,
+      "log_p_edible": -8.124446855715847,
+      "log_likelihood_ratio_p_vs_e": 5.114938935837527
+    },
+    {
+      "feature": "gill-color",
+      "value": "u",
+      "log_p_poisonous": -4.470368145162113,
+      "log_p_edible": -2.2448021003135903,
+      "log_likelihood_ratio_p_vs_e": -2.225566044848523
+    },
+    {
+      "feature": "gill-size",
+      "value": "n",
+      "log_p_poisonous": -0.5821901099739621,
+      "log_p_edible": -2.6799535328847597,
+      "log_likelihood_ratio_p_vs_e": 2.0977634229107975
+    },
+    {
+      "feature": "spore-print-color",
+      "value": "n",
+      "log_p_poisonous": -2.848926349720772,
+      "log_p_edible": -0.8766542739480014,
+      "log_likelihood_ratio_p_vs_e": -1.9722720757727705
+    },
+    {
+      "feature": "ring-type",
+      "value": "p",
+      "log_p_poisonous": -1.568552205384754,
+      "log_p_edible": -0.29085039193382567,
+      "log_likelihood_ratio_p_vs_e": -1.2777018134509284
+    },
+    {
+      "feature": "bruises",
+      "value": "f",
+      "log_p_poisonous": -0.17406492049483635,
+      "log_p_edible": -1.0644733059946967,
+      "log_likelihood_ratio_p_vs_e": 0.8904083854998603
+    },
+    {
+      "feature": "stalk-surface-above-ring",
+      "value": "s",
+      "log_p_poisonous": -0.9463754850231361,
+      "log_p_edible": -0.14123142854217452,
+      "log_likelihood_ratio_p_vs_e": -0.8051440564809615
+    },
+    {
+      "feature": "population",
+      "value": "s",
+      "log_p_poisonous": -2.351534505511613,
+      "log_p_edible": -1.5825278358717467,
+      "log_likelihood_ratio_p_vs_e": -0.7690066696398663
+    },
+    {
+      "feature": "stalk-surface-below-ring",
+      "value": "s",
+      "log_p_poisonous": -0.948018870766866,
+      "log_p_edible": -0.2138425320226487,
+      "log_likelihood_ratio_p_vs_e": -0.7341763387442173
+    },
+    {
+      "feature": "cap-color",
+      "value": "w",
+      "log_p_poisonous": -2.484906649788,
+      "log_p_edible": -1.7879172892391262,
+      "log_likelihood_ratio_p_vs_e": -0.6969893605488737
+    },
+    {
+      "feature": "stalk-color-above-ring",
+      "value": "w",
+      "log_p_poisonous": -0.8384286226464237,
+      "log_p_edible": -0.4295987833312376,
+      "log_likelihood_ratio_p_vs_e": -0.4088298393151861
+    },
+    {
+      "feature": "stalk-color-below-ring",
+      "value": "w",
+      "log_p_poisonous": -0.8421145833253467,
+      "log_p_edible": -0.44104317466202136,
+      "log_likelihood_ratio_p_vs_e": -0.40107140866332536
+    },
+    {
+      "feature": "habitat",
+      "value": "d",
+      "log_p_poisonous": -1.1159537637045975,
+      "log_p_edible": -0.8086358733529391,
+      "log_likelihood_ratio_p_vs_e": -0.30731789035165846
+    },
+    {
+      "feature": "gill-spacing",
+      "value": "c",
+      "log_p_poisonous": -0.028790602484590977,
+      "log_p_edible": -0.3345743652253823,
+      "log_likelihood_ratio_p_vs_e": 0.30578376274079133
+    },
+    {
+      "feature": "cap-surface",
+      "value": "s",
+      "log_p_poisonous": -1.0169530033774752,
+      "log_p_edible": -1.3018572429775954,
+      "log_likelihood_ratio_p_vs_e": 0.28490423960012023
+    },
+    {
+      "feature": "stalk-shape",
+      "value": "e",
+      "log_p_poisonous": -0.7189884117438332,
+      "log_p_edible": -0.9561052692729151,
+      "log_likelihood_ratio_p_vs_e": 0.23711685752908185
+    },
+    {
+      "feature": "ring-number",
+      "value": "o",
+      "log_p_poisonous": -0.029437674735572017,
+      "log_p_edible": -0.13616308479241113,
+      "log_likelihood_ratio_p_vs_e": 0.10672541005683911
+    },
+    {
+      "feature": "stalk-root",
+      "value": "b",
+      "log_p_poisonous": -0.7284888388984836,
+      "log_p_edible": -0.7863244054141276,
+      "log_likelihood_ratio_p_vs_e": 0.05783556651564403
+    },
+    {
+      "feature": "cap-shape",
+      "value": "x",
+      "log_p_poisonous": -0.8199677472375413,
+      "log_p_edible": -0.7736841303233133,
+      "log_likelihood_ratio_p_vs_e": -0.046283616914228
+    },
+    {
+      "feature": "veil-color",
+      "value": "w",
+      "log_p_poisonous": -0.0028721896240959666,
+      "log_p_edible": -0.046449387681731125,
+      "log_likelihood_ratio_p_vs_e": 0.04357719805763516
+    },
+    {
+      "feature": "gill-attachment",
+      "value": "f",
+      "log_p_poisonous": -0.00479463919952039,
+      "log_p_edible": -0.045855915854223994,
+      "log_likelihood_ratio_p_vs_e": 0.041061276654703605
+    }
+  ]
+}
