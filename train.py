@@ -422,13 +422,16 @@ def main():
 
     # Draw a readable, depth-limited view of the decision tree.
     tree_model = tree.named_steps["model"]
-    feature_names = tree.named_steps["prep"].get_feature_names_out()
-    plt.figure(figsize=(22, 10))
+    feature_names = [
+        f.removeprefix("categorical__")
+        for f in tree.named_steps["prep"].get_feature_names_out()
+    ]
+    plt.figure(figsize=(12, 6.5))
     plot_tree(tree_model, feature_names=feature_names, class_names=tree_model.classes_,
-              filled=True, rounded=True, max_depth=3, fontsize=7)
-    plt.title("Decision Tree (first 3 levels shown)")
-    plt.tight_layout()
-    plt.savefig(FIG_DIR/"decision_tree.png", dpi=160)
+              filled=True, rounded=True, max_depth=3, fontsize=10, precision=1)
+    plt.title("Decision Tree (first 3 levels shown)", fontsize=13, fontweight="bold")
+    plt.tight_layout(pad=0.3)
+    plt.savefig(FIG_DIR/"decision_tree.png", dpi=300, bbox_inches="tight")
     plt.close()
 
     print("\nSaved models, metadata, metrics and figures.")
